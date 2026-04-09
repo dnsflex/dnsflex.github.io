@@ -1,1 +1,165 @@
-test
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DNS Flex</title>
+<style>
+  body {
+    font-family: Arial;
+    background: #0f172a;
+    color: #e2e8f0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+  }
+  .card {
+    background: #1e293b;
+    padding: 25px;
+    border-radius: 12px;
+    width: 420px;
+    text-align: center;
+  }
+  input {
+    width: 100%;
+    padding: 10px;
+    margin-top: 10px;
+    border-radius: 6px;
+    border: none;
+  }
+  button {
+    margin-top: 10px;
+    padding: 10px;
+    width: 100%;
+    border: none;
+    border-radius: 6px;
+    background: #3b82f6;
+    color: white;
+    cursor: pointer;
+  }
+  button:hover { background: #2563eb; }
+  .code {
+    background: #020617;
+    padding: 10px;
+    border-radius: 6px;
+    margin-top: 8px;
+    font-family: monospace;
+    word-break: break-all;
+  }
+  .success { color: #22c55e; }
+  .error { color: #ef4444; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h2>DNS Flex</h2>
+  <p>Verify your domain via DNS TXT</p>
+
+  <input id="domain" placeholder="example.com">
+
+<button onclick="generate()">Generate Code</button>
+
+  <div id="instructions"></div>
+
+<button onclick="check()">Verify</button>
+
+  <div id="result"></div>
+</div>
+
+<script>
+let verificationCode = localStorage.getItem("dnsflex_code") || "";
+let savedDomain = localStorage.getItem("dnsflex_domain") || "";
+
+if (savedDomain) {
+  document.getElementById("domain").value = savedDomain;
+  if (verificationCode) {
+    showInstructions(savedDomain, verificationCode);
+  }
+}
+
+function cleanDomain(domain) {
+  return domain
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+    .split("/")[0];
+}
+
+function randomString(length = 32) {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let result = "";
+  for (let i = 0; i < length; i++) {
+    result += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return result;
+}
+
+function generate() {
+  let domain = cleanDomain(document.getElementById("domain").value.trim());
+
+  if (!domain) {
+    alert("Enter a valid domain");
+    return;
+  }
+
+  verificationCode = randomString();
+
+  localStorage.setItem("dnsflex_code", verificationCode);
+  localStorage.setItem("dnsflex_domain", domain);
+
+  showInstructions(domain, verificationCode);
+}
+
+function showInstructions(domain, code) {
+  document.getElementById("instructions").innerHTML = `
+    <p>Add this TXT record:</p>
+    <div class="code">Name: _dnsflex.${domain}</div>
+    <div class="code" id="code">${code}</div>
+    <button onclick="copyCode()">Copy Code</button>
+    <p>Wait ~1 minute, then click verify.</p>
+  `;
+}
+
+function copyCode() {
+  navigator.clipboard.writeText(verificationCode);
+  alert("Copied!");
+}
+
+function check() {
+  const domain = localStorage.getItem("dnsflex_domain");
+  const code = localStorage.getItem("dnsflex_code");
+
+  if (!domain || !code) {
+    alert("Generate code first");
+    return;
+  }
+
+  const url = `https://dns.google/resolve?name=_dnsflex.${domain}&type=TXT`;
+
+  fetch(url)
+    .then(res => res.json())
+    .then(data => {
+      const resultDiv = document.getElementById("result");
+
+      if (data.Answer) {
+        const records = data.Answer.map(r => r.data.replace(/"/g, ""));
+
+        if (records.includes(code)) {
+          resultDiv.innerHTML = "<p class='success'>✅ Verified!</p>";
+        } else {
+          resultDiv.innerHTML = "<p class='error'>❌ Record found but incorrect code.</p>";
+        }
+      } else {
+        resultDiv.innerHTML = "<p class='error'>❌ No TXT record found.</p>";
+      }
+    })
+    .catch(() => {
+      document.getElementById("result").innerHTML =
+        "<p class='error'>Error checking DNS</p>";
+    });
+}
+</script>
+
+</body>
+</html>
